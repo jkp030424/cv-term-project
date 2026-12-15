@@ -3,14 +3,17 @@
 pair_H[i] maps pixel coordinates of frame i to frame i+1 (as estimated from the pair i, i+1).
 A frame i before the reference r is carried forward:  H(i->r) = H(r-1) ... H(i+1) H(i).
 A frame after it is carried back with inverses:       H(i->r) = H(r)^-1 ... H(i-1)^-1.
-Every product is rescaled so that H[2,2] = 1. Errors of the pairwise estimates multiply along
+Every product is rescaled so that |H[2,2]| = 1 (sign kept, see _unit). Errors of the pairwise estimates multiply along
 the chain, so frames far from the reference collect the most error (E7, E8).
 """
 import numpy as np
 
 
 def _unit(H):
-    return H / H[2, 2]
+    # Scale so that |H[2,2]| = 1 but keep the sign: the sign of the third homogeneous coordinate
+    # tells whether a point is in front of the reference view (> 0) or more than 90 degrees away
+    # (< 0). Dividing by a negative H[2,2] would flip that and draw such frames mirrored.
+    return H / abs(H[2, 2])
 
 
 def chain_homographies(pair_H, ref):

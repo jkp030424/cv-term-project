@@ -71,7 +71,8 @@ def footprint(H, src_shape, canvas_shape):
     Hi = np.linalg.inv(H)
     yy, xx = np.mgrid[0:canvas_shape[0], 0:canvas_shape[1]].astype(np.float64)
     sx, sy = _project(Hi, xx, yy)
-    return (sx >= 0) & (sx <= w - 1) & (sy >= 0) & (sy <= h - 1)
+    front = H[2, 0] * sx + H[2, 1] * sy + H[2, 2] > 0     # see warp_inverse
+    return (sx >= 0) & (sx <= w - 1) & (sy >= 0) & (sy <= h - 1) & front
 
 
 def warp_inverse(img, H, canvas_shape, interp="bilinear"):
@@ -80,7 +81,11 @@ def warp_inverse(img, H, canvas_shape, interp="bilinear"):
     Hi = np.linalg.inv(H)
     yy, xx = np.mgrid[0:canvas_shape[0], 0:canvas_shape[1]].astype(np.float64)
     sx, sy = _project(Hi, xx, yy)
-    mask = (sx >= 0) & (sx <= w - 1) & (sy >= 0) & (sy <= h - 1)
+    # A canvas pixel can also come back to a source pixel that lies more than 90 degrees from the
+    # reference view (its homogeneous depth under H is negative): that pixel really belongs to the
+    # opposite direction, and drawing it puts a mirrored, upside-down copy of the frame on the canvas.
+    front = H[2, 0] * sx + H[2, 1] * sy + H[2, 2] > 0
+    mask = (sx >= 0) & (sx <= w - 1) & (sy >= 0) & (sy <= h - 1) & front
     chans = img[..., None] if img.ndim == 2 else img
     out = np.zeros(canvas_shape + (chans.shape[2],), np.float32)
     sxm, sym = sx[mask], sy[mask]
@@ -98,6 +103,8 @@ def warp_forward(img, H, canvas_shape, interp="nearest"):
     chans = img[..., None] if img.ndim == 2 else img
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
     tx, ty = _project(H, xx.ravel(), yy.ravel())
+    behind = (H[2, 0] * xx.ravel() + H[2, 1] * yy.ravel() + H[2, 2]) <= 0
+    tx[behind], ty[behind] = -1e9, -1e9                   # never draw pixels past 90 degrees
     vals = chans.reshape(-1, chans.shape[2])
     Hc, Wc = canvas_shape
     acc = np.zeros((Hc * Wc, chans.shape[2]), np.float64)

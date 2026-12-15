@@ -4,21 +4,21 @@
       "ref": 0,
       "label": "first",
       "canvas_h": 2161,
-      "canvas_w": 7681,
-      "canvas_mpx": 16.6,
-      "cut_fraction": 0.282,
-      "area_stretch_per_frame": "1.0/1.7/5.61/7.92",
-      "max_stretch": 7.92
+      "canvas_w": 4480,
+      "canvas_mpx": 9.7,
+      "cut_fraction": 0.241,
+      "area_stretch_per_frame": "1.0/1.7/5.61/5.04",
+      "max_stretch": 5.61
     },
     {
       "ref": 1,
       "label": "",
-      "canvas_h": 1920,
-      "canvas_w": 5786,
-      "canvas_mpx": 11.1,
-      "cut_fraction": 0.25,
-      "area_stretch_per_frame": "1.81/1.0/2.13/1.92",
-      "max_stretch": 2.13
+      "canvas_h": 2161,
+      "canvas_w": 5622,
+      "canvas_mpx": 12.1,
+      "cut_fraction": 0.099,
+      "area_stretch_per_frame": "1.81/1.0/2.13/5.73",
+      "max_stretch": 5.73
     },
     {
       "ref": 2,
