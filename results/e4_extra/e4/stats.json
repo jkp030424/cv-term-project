@@ -1,0 +1,109 @@
+{
+  "settings": {
+    "ratio": 0.75,
+    "runs": 10,
+    "refit": true,
+    "normalize": true
+  },
+  "rows": [
+    {
+      "pair": "0-1",
+      "tau": 30.0,
+      "iters": 500,
+      "matches": 192,
+      "inliers_mean": 163.2,
+      "inliers_std": 2.2,
+      "cp_err_mean": 19.39,
+      "cp_err_std": 3.45,
+      "inliers_10px_off_ref": 26.2
+    },
+    {
+      "pair": "0-1",
+      "tau": 60.0,
+      "iters": 500,
+      "matches": 192,
+      "inliers_mean": 178.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 21.67,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 41.0
+    },
+    {
+      "pair": "0-1",
+      "tau": 100.0,
+      "iters": 500,
+      "matches": 192,
+      "inliers_mean": 178.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 21.67,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 41.0
+    },
+    {
+      "pair": "1-2",
+      "tau": 30.0,
+      "iters": 500,
+      "matches": 176,
+      "inliers_mean": 152.6,
+      "inliers_std": 3.9,
+      "cp_err_mean": 17.72,
+      "cp_err_std": 2.26,
+      "inliers_10px_off_ref": 39.6
+    },
+    {
+      "pair": "1-2",
+      "tau": 60.0,
+      "iters": 500,
+      "matches": 176,
+      "inliers_mean": 161.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 15.61,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 48.0
+    },
+    {
+      "pair": "1-2",
+      "tau": 100.0,
+      "iters": 500,
+      "matches": 176,
+      "inliers_mean": 161.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 15.82,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 48.0
+    },
+    {
+      "pair": "2-3",
+      "tau": 30.0,
+      "iters": 500,
+      "matches": 183,
+      "inliers_mean": 150.4,
+      "inliers_std": 0.8,
+      "cp_err_mean": 14.32,
+      "cp_err_std": 1.23,
+      "inliers_10px_off_ref": 76.4
+    },
+    {
+      "pair": "2-3",
+      "tau": 60.0,
+      "iters": 500,
+      "matches": 183,
+      "inliers_mean": 174.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 10.93,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 100.0
+    },
+    {
+      "pair": "2-3",
+      "tau": 100.0,
+      "iters": 500,
+      "matches": 183,
+      "inliers_mean": 174.0,
+      "inliers_std": 0.0,
+      "cp_err_mean": 10.93,
+      "cp_err_std": 0.0,
+      "inliers_10px_off_ref": 100.0
+    }
+  ]
+}

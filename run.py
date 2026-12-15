@@ -8,6 +8,7 @@
     python run.py --exp e2           # E2: ratio test off / 0.6 / 0.75 / 0.9
     python run.py --exp e3           # E3: 4-point vs refit, with / without normalisation (check-point error)
     python run.py --exp e4           # E4: RANSAC iterations 20/100/500 x tau 1/3/10, 10 runs each
+    python run.py --exp e4 --taus 30,60,100 --iters-list 500 --results results/e4_extra   # extra: larger tau
 
 Results go to results/<exp>/ (figures as PNG, numbers as JSON).
 """
@@ -424,13 +425,16 @@ def exp_e3(args):
 
 
 def exp_e4(args):
-    """E4 RANSAC: 20 / 100 / 500 iterations x tau 1 / 3 / 10 px. 10 runs (seeds 0-9) each:
-    inliers (mean, std) and check-point error (mean, std). Refit on inliers, normalisation on."""
+    """E4 RANSAC: 20 / 100 / 500 iterations x tau 1 / 3 / 10 px (--taus, --iters-list). 10 runs
+    (seeds 0-9) each: inliers (mean, std), check-point error (mean, std), and how many inliers the
+    reference homography puts 10 px or more away (wrong matches, or parallax). Refit + normalisation."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     out = os.path.join(args.results, "e4")
     os.makedirs(out, exist_ok=True)
+    TAUS = [float(t) for t in args.taus.split(",")]
+    ITERS = [int(t) for t in args.iters_list.split(",")]
     grays, feats, refs, cps = _pairs_setup(args)
     rows = []
     for a in range(len(grays) - 1):
@@ -438,22 +442,24 @@ def exp_e4(args):
         (k1, d1), (k2, d2) = feats[a], feats[a + 1]
         m = final_match(d1, d2, args.ratio)
         src, dst = k1.xy[m[:, 0]], k2.xy[m[:, 1]]
-        for tau in (1.0, 3.0, 10.0):
-            for it in (20, 100, 500):
-                inl, err = [], []
+        for tau in TAUS:
+            for it in ITERS:
+                inl, err, far = [], [], []
                 for s in range(10):
                     H, i, _ = ransac_homography(src, dst, it, tau, seed=s)
                     inl.append(int(i.sum()))
                     err.append(checkpoint_error(H, cps.get(key)))
+                    far.append(int((transfer_error(refs[a], src[i], dst[i]) >= 10).sum()))
                 rows.append({"pair": key, "tau": tau, "iters": it, "matches": len(m),
                              "inliers_mean": round(float(np.mean(inl)), 1), "inliers_std": round(float(np.std(inl)), 1),
-                             "cp_err_mean": round(float(np.mean(err)), 2), "cp_err_std": round(float(np.std(err)), 2)})
+                             "cp_err_mean": round(float(np.mean(err)), 2), "cp_err_std": round(float(np.std(err)), 2),
+                             "inliers_10px_off_ref": round(float(np.mean(far)), 1)})
                 print(rows[-1], flush=True)
     _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
     json.dump({"settings": {"ratio": args.ratio, "runs": 10, "refit": True, "normalize": True}, "rows": rows},
               open(os.path.join(out, "stats.json"), "w"), indent=2)
     fig, ax = plt.subplots(1, 2, figsize=(11, 3.6))
-    for tau, c in zip((1.0, 3.0, 10.0), ("#1f77b4", "#ff7f0e", "#2ca02c")):
+    for tau, c in zip(TAUS, ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd")):
         for p, ls in zip(sorted({r["pair"] for r in rows}), ("-", "--", ":")):
             sel = [r for r in rows if r["tau"] == tau and r["pair"] == p]
             x = [r["iters"] for r in sel]
@@ -463,8 +469,8 @@ def exp_e4(args):
                            marker="o", capsize=2)
     for axi, t in zip(ax, ("inliers (mean ± std, 10 runs)", "check-point error px (mean ± std)")):
         axi.set_xscale("log")
-        axi.set_xticks([20, 100, 500])
-        axi.set_xticklabels(["20", "100", "500"])
+        axi.set_xticks(ITERS)
+        axi.set_xticklabels([str(i) for i in ITERS])
         axi.set_xlabel("RANSAC iterations")
         axi.set_title(t)
     ax[1].set_yscale("log")
@@ -489,6 +495,8 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--test-frame", type=int, default=0, help="frame used for the downscaled/rotated copies")
     p.add_argument("--checkpoints", default="data/checkpoints.json", help="hand-marked check points (E3, E4)")
+    p.add_argument("--taus", default="1,3,10", help="E4 inlier thresholds in px")
+    p.add_argument("--iters-list", default="20,100,500", help="E4 RANSAC iteration counts")
     p.add_argument("--factors", default="", help="downscale factors for e1a, e.g. 1.5,2,3,4 (default: test_pairs.FACTORS)")
     args = p.parse_args()
     EXPERIMENTS[args.exp](args)
