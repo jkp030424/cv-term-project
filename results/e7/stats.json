@@ -1,0 +1,134 @@
+{
+  "settings": {
+    "anchors_src": [
+      6,
+      228,
+      408,
+      582
+    ]
+  },
+  "rows": [
+    {
+      "every": 5,
+      "frames": 117,
+      "inliers_mean": 1966.9,
+      "inliers_min": 1581,
+      "inlier_ratio_mean": 0.997,
+      "links_per_cp_pair": "45/37/36",
+      "cp_err_per_pair": "21.2/15.7/15.1",
+      "cp_err_mean": 17.35,
+      "cp_err_last_pair": 15.14,
+      "seconds": 217.9
+    },
+    {
+      "every": 15,
+      "frames": 39,
+      "inliers_mean": 1569.8,
+      "inliers_min": 1272,
+      "inlier_ratio_mean": 0.971,
+      "links_per_cp_pair": "16/13/12",
+      "cp_err_per_pair": "20.2/14.9/14.4",
+      "cp_err_mean": 16.49,
+      "cp_err_last_pair": 14.4,
+      "seconds": 61.3
+    },
+    {
+      "every": 30,
+      "frames": 20,
+      "inliers_mean": 1001.5,
+      "inliers_min": 736,
+      "inlier_ratio_mean": 0.812,
+      "links_per_cp_pair": "8/7/7",
+      "cp_err_per_pair": "17.1/11.8/12.9",
+      "cp_err_mean": 13.92,
+      "cp_err_last_pair": 12.9,
+      "seconds": 27.4
+    },
+    {
+      "every": 60,
+      "frames": 10,
+      "inliers_mean": 422.7,
+      "inliers_min": 299,
+      "inlier_ratio_mean": 0.564,
+      "links_per_cp_pair": "4/4/4",
+      "cp_err_per_pair": "15.3/8.8/13.5",
+      "cp_err_mean": 12.54,
+      "cp_err_last_pair": 13.54,
+      "seconds": 13.1
+    }
+  ],
+  "per_pair": [
+    {
+      "every": 5,
+      "pair": "0-1",
+      "links": 45,
+      "cp_err": 21.19
+    },
+    {
+      "every": 5,
+      "pair": "1-2",
+      "links": 37,
+      "cp_err": 15.71
+    },
+    {
+      "every": 5,
+      "pair": "2-3",
+      "links": 36,
+      "cp_err": 15.14
+    },
+    {
+      "every": 15,
+      "pair": "0-1",
+      "links": 16,
+      "cp_err": 20.19
+    },
+    {
+      "every": 15,
+      "pair": "1-2",
+      "links": 13,
+      "cp_err": 14.89
+    },
+    {
+      "every": 15,
+      "pair": "2-3",
+      "links": 12,
+      "cp_err": 14.4
+    },
+    {
+      "every": 30,
+      "pair": "0-1",
+      "links": 8,
+      "cp_err": 17.11
+    },
+    {
+      "every": 30,
+      "pair": "1-2",
+      "links": 7,
+      "cp_err": 11.75
+    },
+    {
+      "every": 30,
+      "pair": "2-3",
+      "links": 7,
+      "cp_err": 12.9
+    },
+    {
+      "every": 60,
+      "pair": "0-1",
+      "links": 4,
+      "cp_err": 15.29
+    },
+    {
+      "every": 60,
+      "pair": "1-2",
+      "links": 4,
+      "cp_err": 8.79
+    },
+    {
+      "every": 60,
+      "pair": "2-3",
+      "links": 4,
+      "cp_err": 13.54
+    }
+  ]
+}

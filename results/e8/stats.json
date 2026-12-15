@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "ref": 0,
+      "label": "first",
+      "canvas_h": 2161,
+      "canvas_w": 7681,
+      "canvas_mpx": 16.6,
+      "cut_fraction": 0.282,
+      "area_stretch_per_frame": "1.0/1.7/5.61/7.92",
+      "max_stretch": 7.92
+    },
+    {
+      "ref": 1,
+      "label": "",
+      "canvas_h": 1920,
+      "canvas_w": 5786,
+      "canvas_mpx": 11.1,
+      "cut_fraction": 0.25,
+      "area_stretch_per_frame": "1.81/1.0/2.13/1.92",
+      "max_stretch": 2.13
+    },
+    {
+      "ref": 2,
+      "label": "middle",
+      "canvas_h": 2161,
+      "canvas_w": 5544,
+      "canvas_mpx": 12.0,
+      "cut_fraction": 0.101,
+      "area_stretch_per_frame": "5.48/1.89/1.0/1.8",
+      "max_stretch": 5.48
+    },
+    {
+      "ref": 3,
+      "label": "",
+      "canvas_h": 2161,
+      "canvas_w": 4481,
+      "canvas_mpx": 9.7,
+      "cut_fraction": 0.239,
+      "area_stretch_per_frame": "4.89/5.54/1.53/1.0",
+      "max_stretch": 5.54
+    }
+  ]
+}

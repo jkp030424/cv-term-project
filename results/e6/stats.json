@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "ref": 2
+  },
+  "rows": [
+    {
+      "band": "0px",
+      "seam_step": 12.0,
+      "ghosting": 0.0
+    },
+    {
+      "band": "10px",
+      "seam_step": 5.45,
+      "ghosting": 0.06
+    },
+    {
+      "band": "50px",
+      "seam_step": 4.67,
+      "ghosting": 0.3
+    },
+    {
+      "band": "200px",
+      "seam_step": 4.41,
+      "ghosting": 1.22
+    },
+    {
+      "band": "whole",
+      "seam_step": 4.3,
+      "ghosting": 5.1
+    }
+  ]
+}

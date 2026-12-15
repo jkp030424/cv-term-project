@@ -1,0 +1,158 @@
+{
+  "rows": [
+    {
+      "set": "set1",
+      "pair": "0-1",
+      "matches": 192,
+      "inliers": 106,
+      "inlier_ratio": 0.552
+    },
+    {
+      "set": "set1",
+      "pair": "1-2",
+      "matches": 176,
+      "inliers": 81,
+      "inlier_ratio": 0.46
+    },
+    {
+      "set": "set1",
+      "pair": "2-3",
+      "matches": 183,
+      "inliers": 54,
+      "inlier_ratio": 0.295
+    },
+    {
+      "set": "set1",
+      "pair": "ghosting(mean)",
+      "matches": "",
+      "inliers": "",
+      "inlier_ratio": 5.1
+    },
+    {
+      "set": "set2",
+      "pair": "0-1",
+      "matches": 455,
+      "inliers": 179,
+      "inlier_ratio": 0.393
+    },
+    {
+      "set": "set2",
+      "pair": "1-2",
+      "matches": 661,
+      "inliers": 373,
+      "inlier_ratio": 0.564
+    },
+    {
+      "set": "set2",
+      "pair": "2-3",
+      "matches": 476,
+      "inliers": 201,
+      "inlier_ratio": 0.422
+    },
+    {
+      "set": "set2",
+      "pair": "3-4",
+      "matches": 470,
+      "inliers": 224,
+      "inlier_ratio": 0.477
+    },
+    {
+      "set": "set2",
+      "pair": "4-5",
+      "matches": 611,
+      "inliers": 373,
+      "inlier_ratio": 0.61
+    },
+    {
+      "set": "set2",
+      "pair": "5-6",
+      "matches": 524,
+      "inliers": 245,
+      "inlier_ratio": 0.468
+    },
+    {
+      "set": "set2",
+      "pair": "6-7",
+      "matches": 540,
+      "inliers": 260,
+      "inlier_ratio": 0.481
+    },
+    {
+      "set": "set2",
+      "pair": "7-8",
+      "matches": 447,
+      "inliers": 170,
+      "inlier_ratio": 0.38
+    },
+    {
+      "set": "set2",
+      "pair": "8-9",
+      "matches": 446,
+      "inliers": 199,
+      "inlier_ratio": 0.446
+    },
+    {
+      "set": "set2",
+      "pair": "9-10",
+      "matches": 492,
+      "inliers": 248,
+      "inlier_ratio": 0.504
+    },
+    {
+      "set": "set2",
+      "pair": "10-11",
+      "matches": 562,
+      "inliers": 258,
+      "inlier_ratio": 0.459
+    },
+    {
+      "set": "set2",
+      "pair": "11-12",
+      "matches": 511,
+      "inliers": 215,
+      "inlier_ratio": 0.421
+    },
+    {
+      "set": "set2",
+      "pair": "12-13",
+      "matches": 590,
+      "inliers": 290,
+      "inlier_ratio": 0.492
+    },
+    {
+      "set": "set2",
+      "pair": "13-14",
+      "matches": 1006,
+      "inliers": 605,
+      "inlier_ratio": 0.601
+    },
+    {
+      "set": "set2",
+      "pair": "14-15",
+      "matches": 908,
+      "inliers": 531,
+      "inlier_ratio": 0.585
+    },
+    {
+      "set": "set2",
+      "pair": "15-16",
+      "matches": 758,
+      "inliers": 390,
+      "inlier_ratio": 0.515
+    },
+    {
+      "set": "set2",
+      "pair": "16-17",
+      "matches": 832,
+      "inliers": 463,
+      "inlier_ratio": 0.556
+    },
+    {
+      "set": "set2",
+      "pair": "ghosting(mean)",
+      "matches": "",
+      "inliers": "",
+      "inlier_ratio": 4.96
+    }
+  ]
+}
