@@ -102,13 +102,77 @@ def build_scale_space(img, n_octaves=4, s=3, sigma0=1.6, init_sigma=0.5, min_siz
     return ScaleSpace(gaussians=gaussians, sigmas=sigmas, dogs=dogs)
 
 
-def sift_detect(img, n_octaves=4, s=3, sigma0=1.6, init_sigma=0.5, contrast_threshold=0.0133, border=5):
+def refine_keypoints(kps, ss, s, sigma0, contrast_threshold, edge_r=None, max_iter=5, border=5):
+    """E1b option (Lowe 2004, Sec. 4 and 4.1): sub-pixel and sub-scale localisation.
+
+    Fit a 3-D quadratic to the DoG around each extremum: offset = -H^-1 g, with g and H the
+    gradient and Hessian in (x, y, scale) from finite differences. If an offset component is
+    above 0.5 the extremum is closer to a neighbour sample, so move there and repeat (at most
+    max_iter times). Keep the point if |D(offset)| = |D + 0.5 g.offset| > contrast_threshold.
+    edge_r: also drop edge responses, trace(H2)^2 / det(H2) >= (r+1)^2 / r with H2 the 2-D Hessian.
+    """
+    keep_xy, keep_o, keep_l, keep_s, keep_r = [], [], [], [], []
+    for x, y, o, l in zip(kps.xy[:, 0], kps.xy[:, 1], kps.octave, kps.layer):
+        D = ss.dogs[o]
+        f = 2.0 ** o
+        u, v, l = int(round(x / f)), int(round(y / f)), int(l)
+        h, w = D[0].shape
+        ok = False
+        for _ in range(max_iter):
+            if not (1 <= l <= len(D) - 2 and border <= u < w - border and border <= v < h - border):
+                break
+            c, up, dn = D[l], D[l + 1], D[l - 1]
+            val = c[v, u]
+            g = np.array([(c[v, u + 1] - c[v, u - 1]) / 2, (c[v + 1, u] - c[v - 1, u]) / 2, (up[v, u] - dn[v, u]) / 2])
+            dxx = c[v, u + 1] + c[v, u - 1] - 2 * val
+            dyy = c[v + 1, u] + c[v - 1, u] - 2 * val
+            dss = up[v, u] + dn[v, u] - 2 * val
+            dxy = (c[v + 1, u + 1] - c[v + 1, u - 1] - c[v - 1, u + 1] + c[v - 1, u - 1]) / 4
+            dxs = (up[v, u + 1] - up[v, u - 1] - dn[v, u + 1] + dn[v, u - 1]) / 4
+            dys = (up[v + 1, u] - up[v - 1, u] - dn[v + 1, u] + dn[v - 1, u]) / 4
+            H = np.array([[dxx, dxy, dxs], [dxy, dyy, dys], [dxs, dys, dss]])
+            try:
+                off = -np.linalg.solve(H, g)
+            except np.linalg.LinAlgError:
+                break
+            if np.all(np.abs(off) < 0.5):
+                ok = True
+                break
+            u += int(round(off[0]))
+            v += int(round(off[1]))
+            l += int(round(off[2]))
+        if not ok:
+            continue
+        value = val + 0.5 * g.dot(off)
+        if abs(value) <= contrast_threshold:
+            continue
+        if edge_r is not None:
+            tr, det = dxx + dyy, dxx * dyy - dxy * dxy
+            if det <= 0 or tr * tr / det >= (edge_r + 1) ** 2 / edge_r:
+                continue
+        keep_xy.append(((u + off[0]) * f, (v + off[1]) * f))
+        keep_o.append(o)
+        keep_l.append(l)
+        keep_s.append(sigma0 * 2.0 ** ((l + off[2]) / s))
+        keep_r.append(value)
+    if not keep_xy:
+        return _empty()
+    return Keypoints(np.array(keep_xy, np.float64), np.array(keep_o), np.array(keep_l),
+                     np.array(keep_s, np.float64), np.array(keep_r, np.float64))
+
+
+def sift_detect(img, n_octaves=4, s=3, sigma0=1.6, init_sigma=0.5, contrast_threshold=0.0133, border=5,
+                refine=False, edge_r=None):
     """SIFT detector: extrema of the DoG over their 26 neighbours (3x3 in the same layer and the
     layers above and below) with |D| above contrast_threshold. Intensities are in [0, 1].
 
+    refine (E1b): sub-pixel / sub-scale localisation, see refine_keypoints(); edge_r: edge test.
     contrast_threshold 0.0133 = 0.04 / s, the value OpenCV uses after refinement. Lowe (2004) uses
     0.03, which on our frames leaves about 1,300 key-points per frame instead of about 3,000."""
     ss = build_scale_space(img, n_octaves, s, sigma0, init_sigma)
+    final_threshold = contrast_threshold
+    if refine:                      # as in Lowe/OpenCV: loose pre-filter, real threshold after interpolation
+        contrast_threshold = 0.5 * contrast_threshold
     out = []
     for o, D in enumerate(ss.dogs):
         mx = [max_filter(d, 1) for d in D]
@@ -132,4 +196,25 @@ def sift_detect(img, n_octaves=4, s=3, sigma0=1.6, init_sigma=0.5, contrast_thre
         return _empty(), ss
     kps = Keypoints(*(np.concatenate([getattr(k, a) for k in out]) for a in
                       ("xy", "octave", "layer", "sigma", "response")))
+    if refine:
+        kps = refine_keypoints(kps, ss, s, sigma0, final_threshold, edge_r, border=border)
+    elif edge_r is not None:
+        kps = edge_filter(kps, ss, edge_r)
     return kps, ss
+
+
+def edge_filter(kps, ss, edge_r=10.0):
+    """E1b option without refinement: Lowe's edge test with the 2-D DoG Hessian at the
+    integer extremum. Drops points with trace^2 / det >= (r+1)^2 / r (one big curvature, one small)."""
+    keep = np.zeros(len(kps.xy), bool)
+    for i, (x, y, o, l) in enumerate(zip(kps.xy[:, 0], kps.xy[:, 1], kps.octave, kps.layer)):
+        c = ss.dogs[o][l]
+        f = 2.0 ** o
+        u, v = int(round(x / f)), int(round(y / f))
+        val = c[v, u]
+        dxx = c[v, u + 1] + c[v, u - 1] - 2 * val
+        dyy = c[v + 1, u] + c[v - 1, u] - 2 * val
+        dxy = (c[v + 1, u + 1] - c[v + 1, u - 1] - c[v - 1, u + 1] + c[v - 1, u - 1]) / 4
+        tr, det = dxx + dyy, dxx * dyy - dxy * dxy
+        keep[i] = det > 0 and tr * tr / det < (edge_r + 1) ** 2 / edge_r
+    return kps.subset(np.nonzero(keep)[0])

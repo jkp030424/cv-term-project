@@ -4,6 +4,7 @@
     python run.py --exp homography   # step 4 on every adjacent pair: RANSAC inliers (cv2 only as a cross-check)
     python run.py --exp e1a          # E1a: Harris vs SIFT on adjacent pairs and on 1.5x/2x/3x downscaled copies
     python run.py --exp e1a --factors 1.5,2,3,4 --results results/e1a_extra   # extra: also 4x
+    python run.py --exp e1b          # E1b: SIFT descriptor improvements added one at a time, then ablation
 
 Results go to results/<exp>/ (figures as PNG, numbers as JSON).
 """
@@ -20,7 +21,7 @@ from panorama.detect import harris, sift_detect
 from panorama.describe import sift_describe
 from panorama.match import match_descriptors
 from panorama.homography import ransac_homography, transfer_error
-from test_pairs import downscaled_copy, correct_matches, FACTORS
+from test_pairs import downscaled_copy, rotated_copy, correct_matches, FACTORS, ANGLES
 from panorama.viz import draw_keypoints, draw_matches
 
 DETECTORS = {"harris": harris, "sift": sift_detect}
@@ -33,10 +34,11 @@ def load(path):
     return img
 
 
-def features(gray_u8, detector):
-    """Detection + description for one image. Returns (Keypoints, descriptors)."""
-    kps, ss = DETECTORS[detector](to_gray_float(gray_u8))
-    desc, _ = sift_describe(kps, ss)
+def features(gray_u8, detector, det_opts=None, desc_opts=None):
+    """Detection + description for one image. Returns (Keypoints, descriptors).
+    det_opts / desc_opts switch on E1b options (empty = lecture version)."""
+    kps, ss = DETECTORS[detector](to_gray_float(gray_u8), **(det_opts or {}))
+    desc, _, kps = sift_describe(kps, ss, **(desc_opts or {}))
     return kps, desc
 
 
@@ -195,7 +197,100 @@ def exp_e1a(args):
         print(r)
 
 
-EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a}
+# E1b: every improvement is one switch; "where" says if it lives in the detector, descriptor or matcher
+E1B_STEPS = [
+    ("scale_window", "desc", {"scale_window": True}),
+    ("refine", "det", {"refine": True}),
+    ("edge", "det", {"edge_r": 10}),
+    ("gaussian", "desc", {"gaussian": True}),
+    ("trilinear", "desc", {"trilinear": True}),
+    ("clip", "desc", {"clip": 0.2}),
+    ("multi_ori", "desc", {"peak_ratio": 0.8}),
+    ("interp_ori", "desc", {"interp_ori": True}),
+    ("mutual", "match", {"mutual": True}),
+]
+
+
+def _e1b_config(names):
+    det, desc, match = {}, {}, {}
+    for name, where, opts in E1B_STEPS:
+        if name in names:
+            {"det": det, "desc": desc, "match": match}[where].update(opts)
+    return det, desc, match
+
+
+def _e1b_evaluate(grays, test_frame, names, ratio, refs):
+    det, desc, mopt = _e1b_config(names)
+    g = grays[test_frame]
+    ka, da = features(g, "sift", det, desc)
+    row = {"kps": len(ka)}
+    tests = [(f"down {f}x", downscaled_copy(g, f)) for f in FACTORS] + [(f"rot {a}", rotated_copy(g, a)) for a in ANGLES]
+    for name, (copy, T) in tests:
+        kb, db = features(copy, "sift", det, desc)
+        m, _ = match_descriptors(da, db, ratio=ratio, **mopt)
+        ok = correct_matches(ka.xy, kb.xy, m, T)
+        row[name] = (int(ok.sum()), round(float(ok.mean()) if len(ok) else 0.0, 3))
+    tot_c, tot_m = 0, 0
+    feats = [features(gr, "sift", det, desc) for gr in grays]
+    for a in range(len(grays) - 1):
+        (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+        m, _ = match_descriptors(d1, d2, ratio=ratio, **mopt)
+        ok = transfer_error(refs[a], k1.xy[m[:, 0]], k2.xy[m[:, 1]]) < 3.0 if len(m) else np.zeros(0, bool)
+        tot_c += int(ok.sum())
+        tot_m += len(m)
+    row["pairs"] = (tot_c, round(tot_c / tot_m, 3) if tot_m else 0.0)
+    return row
+
+
+def exp_e1b(args):
+    """Lecture SIFT descriptor, then each improvement added one at a time (cumulative), then
+    every improvement removed from the final version one at a time (ablation).
+    Same frame, same factors/angles and the same matcher settings for every row.
+    Downscaled/rotated copies are judged by test_pairs.correct_matches (2 px); adjacent pairs by
+    the OpenCV reference homography (3 px), summed over the pairs."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    out = os.path.join(args.results, "e1b")
+    os.makedirs(out, exist_ok=True)
+    grays = [cv2.cvtColor(load(p), cv2.COLOR_BGR2GRAY) for p in frame_paths(args.frames)]
+    refs = [reference_homography(grays[a], grays[a + 1])[0] for a in range(len(grays) - 1)]
+    names_all = [n for n, _, _ in E1B_STEPS]
+    runs = [("lecture", [])]
+    for i in range(len(names_all)):
+        runs.append(("+" + names_all[i], names_all[: i + 1]))
+    for n in names_all:
+        runs.append(("final -" + n, [x for x in names_all if x != n]))
+    rows = []
+    for label, names in runs:
+        r = _e1b_evaluate(grays, args.test_frame, names, args.ratio, refs)
+        r["config"] = label
+        rows.append(r)
+        print(label, {k: v for k, v in r.items() if k != "config"}, flush=True)
+    cols = [f"down {f}x" for f in FACTORS] + [f"rot {a}" for a in ANGLES] + ["pairs"]
+    with open(os.path.join(out, "stats.json"), "w") as f:
+        json.dump({"settings": {"ratio": args.ratio, "test_frame": args.test_frame, "steps": [n for n, _, _ in E1B_STEPS]},
+                   "rows": rows}, f, indent=2)
+    with open(os.path.join(out, "table.csv"), "w") as f:
+        f.write("config,kps," + ",".join(f"{c} correct,{c} precision" for c in cols) + "\n")
+        for r in rows:
+            f.write(f"{r['config']},{r['kps']}," + ",".join(f"{r[c][0]},{r[c][1]}" for c in cols) + "\n")
+    add = [r for r in rows if not r["config"].startswith("final -")]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    for c in cols:
+        axes[0].plot([r[c][0] for r in add], marker="o", label=c)
+        axes[1].plot([r[c][1] for r in add], marker="o", label=c)
+    for ax, t in zip(axes, ["correct matches", "precision"]):
+        ax.set_xticks(range(len(add)))
+        ax.set_xticklabels([r["config"] for r in add], rotation=40, ha="right")
+        ax.set_title(t + " (improvements added one at a time)")
+    axes[0].set_yscale("log")
+    axes[1].legend(fontsize=7, ncol=2)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e1b.png"), dpi=130)
+
+
+EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a, "e1b": exp_e1b}
 
 
 def main():
