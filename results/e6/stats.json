@@ -1,6 +1,13 @@
 {
   "settings": {
-    "ref": 2
+    "ref": 2,
+    "figure_seam": "2-3",
+    "figure_window": [
+      720,
+      1020,
+      1230,
+      1730
+    ]
   },
   "rows": [
     {

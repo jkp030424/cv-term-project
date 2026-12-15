@@ -612,33 +612,64 @@ def exp_e6(args):
     feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
     pair_H, _ = pair_homographies(feats, args.ratio, args.iters, args.tau)
     ref = len(imgs) // 2
-    rows, crops = [], []
+    rows_out, crops = [], []
     for band in E6_BANDS:
         st = {}
         mos, _ = build_panorama(imgs, pair_H, ref, band, stats=st)
         name = "whole" if band is None else f"{band}px"
-        rows.append({"band": name, "seam_step": round(float(np.mean(st["seam_step"])), 2),
-                     "ghosting": round(float(np.mean(st["ghosting"])), 2)})
-        print(rows[-1], flush=True)
+        rows_out.append({"band": name, "seam_step": round(float(np.mean(st["seam_step"])), 2),
+                         "ghosting": round(float(np.mean(st["ghosting"])), 2)})
+        print(rows_out[-1], flush=True)
         _save_small(os.path.join(out, f"pano_{name}.jpg"), mos)
         crops.append((name, mos))
-    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
-    json.dump({"settings": {"ref": ref}, "rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
-    # same window of every variant, around the first seam to the right of the reference
+    _write_table(os.path.join(out, "table.csv"), list(rows_out[0]), rows_out)
+    # figure: the same window of every variant, at the seam where the two frames disagree most
     st = {}
     build_panorama(imgs, pair_H, ref, None, stats=st)
-    H_next = st["H"][ref + 1] if ref + 1 < len(imgs) else st["H"][ref - 1]
-    fp_r = footprint(st["H"][ref], imgs[ref].shape[:2], st["shape"])
-    fp_n = footprint(H_next, imgs[ref].shape[:2], st["shape"])
-    ys, xs = np.nonzero(fp_r & fp_n)
-    cy, cx = int(np.median(ys)), int(np.median(xs))
-    tiles = []
-    for name, mos in crops:
-        c = mos[cy - 150:cy + 150, cx - 250:cx + 250]
-        c = np.clip(c, 0, 255).astype(np.uint8).copy()
-        cv2.putText(c, name, (8, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
-        tiles.append(c)
-    cv2.imwrite(os.path.join(out, "e6_crops.jpg"), np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:] + [np.zeros_like(tiles[0])])]))
+    shape, Hc = st["shape"], st["H"]
+    best = None
+    for i in range(len(imgs) - 1):
+        w1, m1 = warp_inverse(imgs[i], Hc[i], shape)
+        w2, m2 = warp_inverse(imgs[i + 1], Hc[i + 1], shape)
+        over = m1 & m2
+        if not over.any():
+            continue
+        diff = np.abs(w1 - w2).mean(axis=2) * over
+        rows = np.nonzero(over.any(1))[0]
+        xc = np.full(shape[0], -1)
+        for r in rows:
+            cols = np.nonzero(over[r])[0]
+            xc[r] = int(round(0.5 * (cols[0] + cols[-1])))
+        H_WIN = 300
+        band = np.full(shape[0], -1.0)
+        for r in rows:
+            band[r] = diff[r, max(xc[r] - 6, 0):xc[r] + 6].mean()      # disagreement right on the seam
+        valid = np.array([r >= H_WIN // 2 and r + H_WIN // 2 < shape[0] and (xc[r - H_WIN // 2:r + H_WIN // 2] >= 0).all()
+                          for r in range(shape[0])])
+        win = np.convolve(np.maximum(band, 0), np.ones(H_WIN), "same")
+        win[~valid] = -1
+        r0 = int(np.argmax(win))
+        if win[r0] > 0 and (best is None or win[r0] > best[0]):
+            best = (win[r0], i, r0, xc.copy(), diff)
+    _, seam_i, cy, xc, diff = best
+    cx = int(xc[cy])
+    y0, y1 = cy - 150, cy + 150
+    x0, x1 = max(cx - 250, 0), min(cx + 250, shape[1])
+
+    def mark(tile, name):
+        tile = np.clip(tile, 0, 255).astype(np.uint8).copy()
+        tile = cv2.resize(tile, None, fx=1.6, fy=1.6, interpolation=cv2.INTER_LINEAR)
+        for yy, y_t in ((y0, 0), (y1 - 1, tile.shape[0] - 1)):
+            xx = int((xc[yy] - x0) * 1.6)
+            cv2.line(tile, (xx, y_t), (xx, y_t + (24 if y_t == 0 else -24)), (0, 0, 255), 5)
+        cv2.putText(tile, name, (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
+        return tile
+    tiles = [mark(mos[y0:y1, x0:x1], name) for name, mos in crops]
+    d = np.clip(diff[y0:y1, x0:x1] * 2, 0, 255).astype(np.uint8)
+    tiles.append(mark(cv2.applyColorMap(d, cv2.COLORMAP_INFERNO), f"frame {seam_i} vs {seam_i+1} difference"))
+    cv2.imwrite(os.path.join(out, "e6_crops.jpg"), np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:])]))
+    json.dump({"settings": {"ref": ref, "figure_seam": f"{seam_i}-{seam_i+1}", "figure_window": [y0, y1, x0, x1]}, "rows": rows_out},
+              open(os.path.join(out, "stats.json"), "w"), indent=2)
 
 
 E7_ANCHORS_SRC = None
