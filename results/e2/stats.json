@@ -1,0 +1,118 @@
+{
+  "settings": {
+    "tau": 3.0,
+    "ransac_iters": 2000,
+    "seeds": 5,
+    "matcher": "final E1b (mutual on)"
+  },
+  "rows": [
+    {
+      "ratio": "off",
+      "pair": "0-1",
+      "matches": 922,
+      "inliers": 84,
+      "inlier_ratio": 0.091,
+      "iters_needed_p99": 66841,
+      "correct_ref": 117
+    },
+    {
+      "ratio": "off",
+      "pair": "1-2",
+      "matches": 1032,
+      "inliers": 89,
+      "inlier_ratio": 0.086,
+      "iters_needed_p99": 83252,
+      "correct_ref": 83
+    },
+    {
+      "ratio": "off",
+      "pair": "2-3",
+      "matches": 1115,
+      "inliers": 58,
+      "inlier_ratio": 0.052,
+      "iters_needed_p99": 628973,
+      "correct_ref": 65
+    },
+    {
+      "ratio": 0.6,
+      "pair": "0-1",
+      "matches": 118,
+      "inliers": 79,
+      "inlier_ratio": 0.669,
+      "iters_needed_p99": 21,
+      "correct_ref": 71
+    },
+    {
+      "ratio": 0.6,
+      "pair": "1-2",
+      "matches": 108,
+      "inliers": 54,
+      "inlier_ratio": 0.5,
+      "iters_needed_p99": 72,
+      "correct_ref": 48
+    },
+    {
+      "ratio": 0.6,
+      "pair": "2-3",
+      "matches": 96,
+      "inliers": 42,
+      "inlier_ratio": 0.438,
+      "iters_needed_p99": 124,
+      "correct_ref": 30
+    },
+    {
+      "ratio": 0.75,
+      "pair": "0-1",
+      "matches": 192,
+      "inliers": 106,
+      "inlier_ratio": 0.552,
+      "iters_needed_p99": 48,
+      "correct_ref": 92
+    },
+    {
+      "ratio": 0.75,
+      "pair": "1-2",
+      "matches": 176,
+      "inliers": 81,
+      "inlier_ratio": 0.46,
+      "iters_needed_p99": 101,
+      "correct_ref": 69
+    },
+    {
+      "ratio": 0.75,
+      "pair": "2-3",
+      "matches": 183,
+      "inliers": 58,
+      "inlier_ratio": 0.317,
+      "iters_needed_p99": 455,
+      "correct_ref": 48
+    },
+    {
+      "ratio": 0.9,
+      "pair": "0-1",
+      "matches": 418,
+      "inliers": 116,
+      "inlier_ratio": 0.278,
+      "iters_needed_p99": 775,
+      "correct_ref": 108
+    },
+    {
+      "ratio": 0.9,
+      "pair": "1-2",
+      "matches": 449,
+      "inliers": 94,
+      "inlier_ratio": 0.209,
+      "iters_needed_p99": 2395,
+      "correct_ref": 81
+    },
+    {
+      "ratio": 0.9,
+      "pair": "2-3",
+      "matches": 483,
+      "inliers": 64,
+      "inlier_ratio": 0.133,
+      "iters_needed_p99": 14937,
+      "correct_ref": 58
+    }
+  ]
+}
