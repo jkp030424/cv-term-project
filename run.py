@@ -9,6 +9,11 @@
     python run.py --exp e3           # E3: 4-point vs refit, with / without normalisation (check-point error)
     python run.py --exp e4           # E4: RANSAC iterations 20/100/500 x tau 1/3/10, 10 runs each
     python run.py --exp e4 --taus 30,60,100 --iters-list 500 --results results/e4_extra   # extra: larger tau
+    python run.py --exp e5           # E5: forward / inverse x nearest / bilinear warping, holes
+    python run.py --exp e6           # E6: blending band 0 / 10 / 50 / 200 px / whole overlap
+    python run.py --exp e7           # E7: frame interval 5 / 15 / 30 / 60 (needs data/set1_every{N})
+    python run.py --exp e8           # E8: reference frame first vs middle
+    python run.py --exp e9           # E9: Set 2 (parallax)
 
 Results go to results/<exp>/ (figures as PNG, numbers as JSON).
 """
@@ -479,8 +484,294 @@ def exp_e4(args):
     fig.savefig(os.path.join(out, "e4.png"), dpi=130)
 
 
+# ---------------------------------------------------------------- panorama (steps 5-7)
+from panorama.chain import chain_homographies
+from panorama.warp import canvas_frame, warp_inverse, warp_forward, footprint
+from panorama.blend import blend_into
+
+
+def pair_homographies(feats, ratio=0.75, iters=1000, tau=3.0, seed=0):
+    """Our H for every adjacent pair (frame i -> i+1): final matcher, RANSAC, refit + normalisation."""
+    Hs, infos = [], []
+    for a in range(len(feats) - 1):
+        (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+        m = final_match(d1, d2, ratio)
+        H, inl, info = ransac_homography(k1.xy[m[:, 0]], k2.xy[m[:, 1]], iters, tau, seed=seed)
+        if H is None:
+            raise RuntimeError(f"pair {a}-{a+1}: no homography ({len(m)} matches)")
+        info["matches"] = len(m)
+        Hs.append(H)
+        infos.append(info)
+    return Hs, infos
+
+
+def build_panorama(imgs, pair_H, ref, band=None, interp="bilinear", stats=None):
+    """Chain to frame `ref`, size the canvas, inverse-warp every frame and alpha-blend them in order.
+    stats (dict, optional) receives canvas size, cut fraction, per-frame warped area, and for every
+    overlap the seam step and ghosting measure (see exp_e6)."""
+    Hs = chain_homographies(pair_H, ref)
+    shapes = [im.shape[:2] for im in imgs]
+    T, shape, cut = canvas_frame(Hs, shapes, ref_shape=shapes[ref])
+    Hs = [T @ H for H in Hs]
+    mos, mm = None, None
+    order = sorted(range(len(imgs)), key=lambda i: abs(i - ref))       # reference first, then outwards
+    areas, seams, ghosts = {}, [], []
+    for i in order:
+        w, mk = warp_inverse(imgs[i], Hs[i], shape, interp)
+        areas[i] = int(mk.sum())
+        if mos is None:
+            mos, mm = w, mk
+            continue
+        prev = mos.copy()
+        mos, mm2, alpha, over = blend_into(mos, mm, w, mk, band, return_alpha=True)
+        if alpha is not None and over.any():
+            g1, g2 = prev.mean(axis=2), w.mean(axis=2)
+            a = alpha[over]
+            ghosts.append(float(np.mean(a * (1 - a) * np.abs(g1[over] - g2[over]))))
+            out_g = mos.mean(axis=2)
+            steps = []
+            for r in np.nonzero(over.any(1))[0][::4]:
+                cols = np.nonzero(over[r])[0]
+                xc = int(round(0.5 * (cols[0] + cols[-1])))
+                if xc - 4 >= 0 and xc + 4 < shape[1]:
+                    steps.append(abs(out_g[r, xc - 4:xc - 1].mean() - out_g[r, xc + 1:xc + 4].mean())
+                                 - abs(out_g[r, xc - 9:xc - 6].mean() - out_g[r, xc - 6:xc - 3].mean()))
+            seams.append(float(np.mean(steps)) if steps else 0.0)
+        mm = mm2
+    if stats is not None:
+        stats.update({"canvas": [int(shape[0]), int(shape[1])], "cut_fraction": round(float(cut), 3),
+                      "areas": areas, "seam_step": seams, "ghosting": ghosts, "H": Hs, "shape": shape})
+    return mos, mm
+
+
+def _load_color(folder):
+    return [load(p).astype(np.float32) for p in frame_paths(folder)]
+
+
+def _save_small(path, img, long_side=2400):
+    s = min(1.0, long_side / max(img.shape[:2]))
+    cv2.imwrite(path, cv2.resize(np.clip(img, 0, 255).astype(np.uint8), None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
+
+
+def exp_e5(args):
+    """E5 warping: forward vs inverse x nearest vs bilinear, on the Set 1 chain with the middle
+    reference. Holes = canvas pixels inside a frame's footprint that received no value."""
+    out = os.path.join(args.results, "e5")
+    os.makedirs(out, exist_ok=True)
+    imgs = _load_color(args.frames)
+    feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
+    pair_H, _ = pair_homographies(feats, args.ratio, args.iters, args.tau)
+    ref = len(imgs) // 2
+    Hs = chain_homographies(pair_H, ref)
+    shapes = [im.shape[:2] for im in imgs]
+    T, shape, _ = canvas_frame(Hs, shapes, ref_shape=shapes[ref])
+    rows, crops = [], []
+    for i in range(len(imgs)):
+        H = T @ Hs[i]
+        fp = footprint(H, shapes[i], shape)
+        for direction in ("forward", "inverse"):
+            for interp in ("nearest", "bilinear"):
+                t0 = time.time()
+                if direction == "forward":
+                    w, mk = warp_forward(imgs[i], H, shape, interp)
+                else:
+                    w, mk = warp_inverse(imgs[i], H, shape, interp)
+                dt = time.time() - t0
+                holes = int((fp & ~mk).sum())
+                rows.append({"frame": i, "dist_from_ref": abs(i - ref), "warp": direction, "interp": interp,
+                             "footprint_px": int(fp.sum()), "holes": holes,
+                             "holes_pct": round(100 * holes / max(fp.sum(), 1), 2), "seconds": round(dt, 2)})
+                print(rows[-1], flush=True)
+                if i == 0:                     # most stretched frame: keep a crop for the figure
+                    ys, xs = np.nonzero(fp)
+                    cy, cx = int(np.median(ys)), int(np.percentile(xs, 35 if xs.mean() < shape[1] / 2 else 65))
+                    c = w[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100].copy()
+                    c[~mk[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100] & fp[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100]] = (255, 0, 255)
+                    c = cv2.resize(np.clip(c, 0, 255).astype(np.uint8), None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST)
+                    cv2.putText(c, f"{direction}/{interp}", (8, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+                    crops.append(c)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"ref": ref, "canvas": list(shape)}, "rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
+    h = min(c.shape[0] for c in crops)
+    w_ = min(c.shape[1] for c in crops)
+    crops = [c[:h, :w_] for c in crops]
+    cv2.imwrite(os.path.join(out, "e5_crops.jpg"), np.vstack([np.hstack(crops[:2]), np.hstack(crops[2:])]))
+
+
+E6_BANDS = [0, 10, 50, 200, None]
+
+
+def exp_e6(args):
+    """E6 blending band width 0 / 10 / 50 / 200 px / whole overlap on Set 1 (middle reference).
+    seam step: brightness jump right at the middle of the overlap minus the normal jump a few px
+    away (big = visible seam). ghosting: mean of a(1-a)|I1 - I2| over the overlap, i.e. how much two
+    disagreeing frames are mixed (big = double edges)."""
+    out = os.path.join(args.results, "e6")
+    os.makedirs(out, exist_ok=True)
+    imgs = _load_color(args.frames)
+    feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
+    pair_H, _ = pair_homographies(feats, args.ratio, args.iters, args.tau)
+    ref = len(imgs) // 2
+    rows, crops = [], []
+    for band in E6_BANDS:
+        st = {}
+        mos, _ = build_panorama(imgs, pair_H, ref, band, stats=st)
+        name = "whole" if band is None else f"{band}px"
+        rows.append({"band": name, "seam_step": round(float(np.mean(st["seam_step"])), 2),
+                     "ghosting": round(float(np.mean(st["ghosting"])), 2)})
+        print(rows[-1], flush=True)
+        _save_small(os.path.join(out, f"pano_{name}.jpg"), mos)
+        crops.append((name, mos))
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"ref": ref}, "rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
+    # same window of every variant, around the first seam to the right of the reference
+    st = {}
+    build_panorama(imgs, pair_H, ref, None, stats=st)
+    H_next = st["H"][ref + 1] if ref + 1 < len(imgs) else st["H"][ref - 1]
+    fp_r = footprint(st["H"][ref], imgs[ref].shape[:2], st["shape"])
+    fp_n = footprint(H_next, imgs[ref].shape[:2], st["shape"])
+    ys, xs = np.nonzero(fp_r & fp_n)
+    cy, cx = int(np.median(ys)), int(np.median(xs))
+    tiles = []
+    for name, mos in crops:
+        c = mos[cy - 150:cy + 150, cx - 250:cx + 250]
+        c = np.clip(c, 0, 255).astype(np.uint8).copy()
+        cv2.putText(c, name, (8, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
+        tiles.append(c)
+    cv2.imwrite(os.path.join(out, "e6_crops.jpg"), np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:] + [np.zeros_like(tiles[0])])]))
+
+
+E7_ANCHORS_SRC = None
+
+
+def exp_e7(args):
+    """E7 frame interval: Set 1 extracted every 5 / 15 / 30 / 60 frames (data/set1_every{N}).
+    inliers per pair: over all adjacent pairs of that set. Accumulated error: for each check-point
+    pair (Set 1 frames, source frames s_a < s_b) the homography is built by chaining every
+    extracted frame strictly between s_a and s_b (s_a and s_b themselves are the Set 1 frames),
+    then scored on the hand-marked check points. More links = more chained errors."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    out = os.path.join(args.results, "e7")
+    os.makedirs(out, exist_ok=True)
+    anchors = json.load(open(os.path.join(args.frames, "summary.json")))["selection"]["chosen_src_frames"]
+    anchor_g = [cv2.cvtColor(load(p), cv2.COLOR_BGR2GRAY) for p in frame_paths(args.frames)]
+    anchor_f = [final_features(g) for g in anchor_g]
+    cps = {k: np.array(v, np.float64) for k, v in json.load(open(args.checkpoints)).items()}
+    rows, per_pair = [], []
+    for N in (5, 15, 30, 60):
+        folder = f"data/set1_every{N}"
+        src = json.load(open(os.path.join(folder, "summary.json")))["selection"]["chosen_src_frames"]
+        t0 = time.time()
+        feats = [final_features(cv2.cvtColor(load(p), cv2.COLOR_BGR2GRAY)) for p in frame_paths(folder)]
+        _, infos = pair_homographies(feats, args.ratio, args.iters, args.tau)
+        inl = [i["inliers"] for i in infos]
+        errs, links = [], []
+        for a in range(len(anchors) - 1):
+            sa, sb = anchors[a], anchors[a + 1]
+            mid = [feats[j] for j, s in enumerate(src) if sa < s < sb]
+            chain = [anchor_f[a]] + mid + [anchor_f[a + 1]]
+            Hs, _ = pair_homographies(chain, args.ratio, args.iters, args.tau)
+            H = np.eye(3)
+            for Hp in Hs:
+                H = Hp @ H
+            e = checkpoint_error(H / H[2, 2], cps[f"{a}-{a+1}"])
+            errs.append(e)
+            links.append(len(Hs))
+            per_pair.append({"every": N, "pair": f"{a}-{a+1}", "links": len(Hs), "cp_err": round(e, 2)})
+        rows.append({"every": N, "frames": len(src), "inliers_mean": round(float(np.mean(inl)), 1),
+                     "inliers_min": int(np.min(inl)), "inlier_ratio_mean": round(float(np.mean([i["inlier_ratio"] for i in infos])), 3),
+                     "links_per_cp_pair": "/".join(map(str, links)), "cp_err_per_pair": "/".join(f"{e:.1f}" for e in errs),
+                     "cp_err_mean": round(float(np.mean(errs)), 2), "cp_err_last_pair": round(errs[-1], 2),
+                     "seconds": round(time.time() - t0, 1)})
+        print(rows[-1], flush=True)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"anchors_src": anchors}, "rows": rows, "per_pair": per_pair},
+              open(os.path.join(out, "stats.json"), "w"), indent=2)
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3.4))
+    Ns = [r["every"] for r in rows]
+    ax[0].plot(Ns, [r["inliers_mean"] for r in rows], "o-")
+    ax[0].set_title("inliers per adjacent pair (mean)")
+    for p in ("0-1", "1-2", "2-3"):
+        ax[1].plot(Ns, [x["cp_err"] for x in per_pair if x["pair"] == p], "o-", label=f"pair {p}")
+    ax[1].set_title("check-point error after chaining (px)")
+    ax[1].legend()
+    for a_ in ax:
+        a_.set_xlabel("every N frames")
+        a_.set_xticks(Ns)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e7.png"), dpi=130)
+
+
+def exp_e8(args):
+    """E8 reference frame: first vs middle (and every other choice, for completeness) on Set 1.
+    canvas size, fraction of frame borders cut off at the canvas limit, and area stretch of every
+    frame (warped area inside the canvas / original area)."""
+    out = os.path.join(args.results, "e8")
+    os.makedirs(out, exist_ok=True)
+    imgs = _load_color(args.frames)
+    feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
+    pair_H, _ = pair_homographies(feats, args.ratio, args.iters, args.tau)
+    rows = []
+    n = len(imgs)
+    for ref in range(n):
+        st = {}
+        mos, _ = build_panorama(imgs, pair_H, ref, None, stats=st)
+        A0 = imgs[0].shape[0] * imgs[0].shape[1]
+        stretch = [round(st["areas"][i] / A0, 2) for i in range(n)]
+        rows.append({"ref": ref, "label": "first" if ref == 0 else ("middle" if ref == n // 2 else ""),
+                     "canvas_h": st["canvas"][0], "canvas_w": st["canvas"][1],
+                     "canvas_mpx": round(st["canvas"][0] * st["canvas"][1] / 1e6, 1), "cut_fraction": st["cut_fraction"],
+                     "area_stretch_per_frame": "/".join(map(str, stretch)), "max_stretch": max(stretch)})
+        print(rows[-1], flush=True)
+        _save_small(os.path.join(out, f"pano_ref{ref}.jpg"), mos)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
+
+
+def exp_e9(args):
+    """E9 parallax: the same pipeline on Set 2 (walking sideways past a near object). Per pair:
+    matches, inliers, inlier ratio, and ghosting in the overlap (whole-overlap blending); the
+    same numbers for Set 1 for comparison. Panorama of Set 2 with the middle reference."""
+    out = os.path.join(args.results, "e9")
+    os.makedirs(out, exist_ok=True)
+    rows = []
+    for name, folder in (("set1", "data/set1_frames"), ("set2", "data/set2_frames")):
+        imgs = _load_color(folder)
+        feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
+        pair_H, infos = pair_homographies(feats, args.ratio, args.iters, args.tau)
+        st = {}
+        try:
+            mos, _ = build_panorama(imgs, pair_H, len(imgs) // 2, None, stats=st)
+            _save_small(os.path.join(out, f"pano_{name}.jpg"), mos, 3000)
+            ghosts = st["ghosting"]
+        except Exception as e:                   # keep the per-pair numbers even if the panorama fails
+            print(name, "panorama failed:", e)
+            ghosts = []
+        for a, info in enumerate(infos):
+            rows.append({"set": name, "pair": f"{a}-{a+1}", "matches": info["matches"], "inliers": info["inliers"],
+                         "inlier_ratio": round(info["inlier_ratio"], 3)})
+            print(rows[-1], flush=True)
+        rows.append({"set": name, "pair": "ghosting(mean)", "matches": "", "inliers": "",
+                     "inlier_ratio": round(float(np.mean(ghosts)), 2) if ghosts else ""})
+        # inliers and outliers of every pair, drawn on the first frame of the pair
+        if name == "set2":
+            for a in range(len(imgs) - 1):
+                (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+                m = final_match(d1, d2, args.ratio)
+                _, inl, _ = ransac_homography(k1.xy[m[:, 0]], k2.xy[m[:, 1]], args.iters, args.tau, seed=0)
+                vis = imgs[a].astype(np.uint8).copy()
+                for p, ok in zip(k1.xy[m[:, 0]], inl):
+                    cv2.circle(vis, tuple(int(v) for v in p), 6, (0, 220, 0) if ok else (0, 0, 255), -1)
+                cv2.imwrite(os.path.join(out, f"set2_inliers_{a:02d}-{a+1:02d}.jpg"), vis)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
+
+
 EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a, "e1b": exp_e1b,
-               "e2": exp_e2, "e3": exp_e3, "e4": exp_e4}
+               "e2": exp_e2, "e3": exp_e3, "e4": exp_e4, "e5": exp_e5, "e6": exp_e6, "e7": exp_e7,
+               "e8": exp_e8, "e9": exp_e9}
 
 
 def main():

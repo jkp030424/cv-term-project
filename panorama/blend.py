@@ -11,14 +11,15 @@ The side of I1 (left or right of the new frame) is found from where each image l
 import numpy as np
 
 
-def blend_into(mosaic, mmask, img, imask, band=None):
-    """Blend img into mosaic (both canvas-sized, float32 HxWxC). Returns (mosaic, mask)."""
+def blend_into(mosaic, mmask, img, imask, band=None, return_alpha=False):
+    """Blend img into mosaic (both canvas-sized, float32 HxWxC). Returns (mosaic, mask), and the
+    alpha map and overlap mask too when return_alpha is set (used to measure seams and ghosting)."""
     over = mmask & imask
     out = mosaic.copy()
     only_new = imask & ~mmask
     out[only_new] = img[only_new]
     if not over.any():
-        return out, mmask | imask
+        return (out, mmask | imask, None, over) if return_alpha else (out, mmask | imask)
     H, W = mmask.shape
     xx = np.arange(W)
     m_only_x = np.nonzero((mmask & ~imask).any(0))[0]
@@ -43,4 +44,6 @@ def blend_into(mosaic, mmask, img, imask, band=None):
     a3 = alpha[..., None] if mosaic.ndim == 3 else alpha
     blended = a3 * mosaic + (1 - a3) * img
     out[over] = blended[over]
+    if return_alpha:
+        return out, mmask | imask, alpha, over
     return out, mmask | imask
