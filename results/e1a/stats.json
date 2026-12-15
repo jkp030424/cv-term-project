@@ -1,0 +1,123 @@
+{
+  "settings": {
+    "ratio": 0.75,
+    "test_frame": 0,
+    "frames": "data/set1_frames"
+  },
+  "rows": [
+    {
+      "test": "down 1.5x",
+      "detector": "harris",
+      "kps_a": 1679,
+      "kps_b": 677,
+      "matches": 42,
+      "correct": 23,
+      "precision": 0.548
+    },
+    {
+      "test": "down 1.5x",
+      "detector": "sift",
+      "kps_a": 2963,
+      "kps_b": 1250,
+      "matches": 190,
+      "correct": 90,
+      "precision": 0.474
+    },
+    {
+      "test": "down 2.0x",
+      "detector": "harris",
+      "kps_a": 1679,
+      "kps_b": 408,
+      "matches": 30,
+      "correct": 2,
+      "precision": 0.067
+    },
+    {
+      "test": "down 2.0x",
+      "detector": "sift",
+      "kps_a": 2963,
+      "kps_b": 704,
+      "matches": 590,
+      "correct": 500,
+      "precision": 0.847
+    },
+    {
+      "test": "down 3.0x",
+      "detector": "harris",
+      "kps_a": 1679,
+      "kps_b": 172,
+      "matches": 34,
+      "correct": 1,
+      "precision": 0.029
+    },
+    {
+      "test": "down 3.0x",
+      "detector": "sift",
+      "kps_a": 2963,
+      "kps_b": 311,
+      "matches": 136,
+      "correct": 45,
+      "precision": 0.331
+    },
+    {
+      "test": "pair 0-1",
+      "detector": "harris",
+      "kps_a": 1679,
+      "kps_b": 2000,
+      "ref_inliers": 321,
+      "matches": 61,
+      "correct": 8,
+      "precision": 0.131
+    },
+    {
+      "test": "pair 0-1",
+      "detector": "sift",
+      "kps_a": 2963,
+      "kps_b": 3289,
+      "ref_inliers": 321,
+      "matches": 122,
+      "correct": 17,
+      "precision": 0.139
+    },
+    {
+      "test": "pair 1-2",
+      "detector": "harris",
+      "kps_a": 2000,
+      "kps_b": 2000,
+      "ref_inliers": 258,
+      "matches": 81,
+      "correct": 29,
+      "precision": 0.358
+    },
+    {
+      "test": "pair 1-2",
+      "detector": "sift",
+      "kps_a": 3289,
+      "kps_b": 3756,
+      "ref_inliers": 258,
+      "matches": 155,
+      "correct": 23,
+      "precision": 0.148
+    },
+    {
+      "test": "pair 2-3",
+      "detector": "harris",
+      "kps_a": 2000,
+      "kps_b": 2000,
+      "ref_inliers": 283,
+      "matches": 79,
+      "correct": 27,
+      "precision": 0.342
+    },
+    {
+      "test": "pair 2-3",
+      "detector": "sift",
+      "kps_a": 3756,
+      "kps_b": 3479,
+      "ref_inliers": 283,
+      "matches": 134,
+      "correct": 10,
+      "precision": 0.075
+    }
+  ]
+}

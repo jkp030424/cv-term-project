@@ -1,0 +1,13 @@
+test,detector,kps_a,kps_b,matches,correct,precision
+down 1.5x,harris,1679,677,42,23,0.548
+down 1.5x,sift,2963,1250,190,90,0.474
+down 2.0x,harris,1679,408,30,2,0.067
+down 2.0x,sift,2963,704,590,500,0.847
+down 3.0x,harris,1679,172,34,1,0.029
+down 3.0x,sift,2963,311,136,45,0.331
+pair 0-1,harris,1679,2000,61,8,0.131
+pair 0-1,sift,2963,3289,122,17,0.139
+pair 1-2,harris,2000,2000,81,29,0.358
+pair 1-2,sift,3289,3756,155,23,0.148
+pair 2-3,harris,2000,2000,79,27,0.342
+pair 2-3,sift,3756,3479,134,10,0.075

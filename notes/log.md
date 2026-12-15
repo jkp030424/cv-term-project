@@ -16,3 +16,7 @@
 - 호모그래피 구현 (`panorama/homography.py`): Hartley 정규화 DLT + RANSAC(4점 모델, inlier 재피팅). 확인: `python run.py --exp homography`
   - 합성 데이터: 잡음 없으면 오차 ~1e-12 px(정규화) / ~1e-9 px(비정규화)
   - 실제 프레임(1000회, τ=3): inlier 14 / 24 / 21, inlier 비율 11–16% → p=0.99에 필요한 반복 7,600–26,500회. 강의 버전 디스크립터의 낮은 inlier 비율이 RANSAC 부담으로 이어짐 → E1b 개선 동기
+- E1a 스크립트 (`python run.py --exp e1a`): 축소본은 test_pairs의 정확한 변환으로 채점, 인접 쌍은 기준 호모그래피로 채점
+  - 처음 방식(두 검출기의 매칭을 합쳐 우리 RANSAC으로 기준 H를 만듦)은 폐기: inlier 20–30개가 화면 가운데 띠에 몰려 있어서, 실행마다 기준 H의 모서리가 80–700px씩 달라짐 → 채점 기준으로 못 씀
+  - 대신 OpenCV SIFT + cv2.findHomography로 만든 기준 H를 채점용으로만 사용 (inlier 250–320개, 화면 위아래로 퍼져 있음). 과제 규정상 교차 검증 용도의 OpenCV 사용은 허용
+  - 시사점: 우리 매칭으로 구한 H는 inlier가 적고 한쪽에 몰려 있어서, 사진 가장자리로 갈수록 크게 틀릴 수 있음 → 체이닝·워핑 전에 E1b 개선이 필요
