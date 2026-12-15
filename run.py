@@ -5,6 +5,9 @@
     python run.py --exp e1a          # E1a: Harris vs SIFT on adjacent pairs and on 1.5x/2x/3x downscaled copies
     python run.py --exp e1a --factors 1.5,2,3,4 --results results/e1a_extra   # extra: also 4x
     python run.py --exp e1b          # E1b: SIFT descriptor improvements added one at a time, then ablation
+    python run.py --exp e2           # E2: ratio test off / 0.6 / 0.75 / 0.9
+    python run.py --exp e3           # E3: 4-point vs refit, with / without normalisation (check-point error)
+    python run.py --exp e4           # E4: RANSAC iterations 20/100/500 x tau 1/3/10, 10 runs each
 
 Results go to results/<exp>/ (figures as PNG, numbers as JSON).
 """
@@ -20,7 +23,7 @@ from panorama.imgproc import to_gray_float
 from panorama.detect import harris, sift_detect
 from panorama.describe import sift_describe
 from panorama.match import match_descriptors
-from panorama.homography import ransac_homography, transfer_error
+from panorama.homography import ransac_homography, transfer_error, project
 from test_pairs import downscaled_copy, rotated_copy, correct_matches, FACTORS, ANGLES
 from panorama.viz import draw_keypoints, draw_matches
 
@@ -290,7 +293,188 @@ def exp_e1b(args):
     fig.savefig(os.path.join(out, "e1b.png"), dpi=130)
 
 
-EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a, "e1b": exp_e1b}
+# ---------------------------------------------------------------- final pipeline pieces (from E1b)
+FINAL_STEPS = [n for n, _, _ in E1B_STEPS]      # E1b final version: all nine switches on
+
+
+def final_features(gray_u8):
+    det, desc, _ = _e1b_config(FINAL_STEPS)
+    return features(gray_u8, "sift", det, desc)
+
+
+def final_match(d1, d2, ratio=0.75):
+    _, _, mopt = _e1b_config(FINAL_STEPS)
+    m, _ = match_descriptors(d1, d2, ratio=ratio, **mopt)
+    return m
+
+
+def _pairs_setup(args):
+    """Grey frames, final features per frame, reference H per adjacent pair, check points."""
+    grays = [cv2.cvtColor(load(p), cv2.COLOR_BGR2GRAY) for p in frame_paths(args.frames)]
+    feats = [final_features(g) for g in grays]
+    refs = [reference_homography(grays[a], grays[a + 1])[0] for a in range(len(grays) - 1)]
+    cps = {}
+    if args.checkpoints and os.path.exists(args.checkpoints):
+        cps = {k: np.array(v, np.float64) for k, v in json.load(open(args.checkpoints)).items()}
+    return grays, feats, refs, cps
+
+
+def checkpoint_error(H, pts):
+    """Mean distance (px) between H applied to the first-frame check points and the marked points."""
+    if H is None or pts is None or len(pts) == 0:
+        return float("nan")
+    return float(np.mean(np.hypot(*(project(H, pts[:, :2]) - pts[:, 2:]).T)))
+
+
+def _write_table(path, header, rows):
+    with open(path, "w") as f:
+        f.write(",".join(header) + "\n")
+        for r in rows:
+            f.write(",".join(str(r[h]) for h in header) + "\n")
+
+
+def exp_e2(args):
+    """E2 ratio test off / 0.6 / 0.75 / 0.9 on every adjacent pair: number of matches,
+    RANSAC inlier ratio (best of 5 seeds, 2000 iterations, tau), iterations needed at p=0.99,
+    and - as an extra - how many matches the reference homography calls correct (3 px)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    out = os.path.join(args.results, "e2")
+    os.makedirs(out, exist_ok=True)
+    grays, feats, refs, _ = _pairs_setup(args)
+    rows = []
+    for ratio in (None, 0.6, 0.75, 0.9):
+        for a in range(len(grays) - 1):
+            (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+            m = final_match(d1, d2, ratio)
+            src, dst = k1.xy[m[:, 0]], k2.xy[m[:, 1]]
+            best = max((ransac_homography(src, dst, 2000, args.tau, seed=s)[2] for s in range(5)),
+                       key=lambda i: i.get("inliers", 0))
+            ok = transfer_error(refs[a], src, dst) < 3.0
+            rows.append({"ratio": "off" if ratio is None else ratio, "pair": f"{a}-{a+1}", "matches": len(m),
+                         "inliers": best.get("inliers", 0), "inlier_ratio": round(best.get("inlier_ratio", 0), 3),
+                         "iters_needed_p99": int(min(best.get("iterations_needed_p99", 1e9), 1e9)),
+                         "correct_ref": int(ok.sum())})
+            print(rows[-1], flush=True)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"tau": args.tau, "ransac_iters": 2000, "seeds": 5, "matcher": "final E1b (mutual on)"},
+               "rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
+    labels = ["off", 0.6, 0.75, 0.9]
+    agg = {k: [np.mean([r[k] for r in rows if r["ratio"] == l]) for l in labels]
+           for k in ("matches", "inlier_ratio", "iters_needed_p99")}
+    fig, ax = plt.subplots(1, 3, figsize=(12, 3.4))
+    for axi, (k, t) in zip(ax, [("matches", "matches (mean of 3 pairs)"), ("inlier_ratio", "RANSAC inlier ratio"),
+                                ("iters_needed_p99", "iterations needed (p=0.99)")]):
+        axi.bar([str(l) for l in labels], agg[k], color="#1f77b4")
+        axi.set_title(t)
+        axi.set_xlabel("ratio")
+    ax[2].set_yscale("log")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e2.png"), dpi=130)
+
+
+E3_VARIANTS = [("4pt", False, False), ("4pt+norm", False, True), ("refit", True, False), ("refit+norm", True, True)]
+
+
+def exp_e3(args):
+    """E3 homography: 4-point RANSAC model vs refit on all inliers, with and without Hartley
+    normalisation. Score: mean reprojection error on the hand-marked check points. Every variant
+    sees the same matches and the same random samples (same seed); repeated over 10 seeds."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    out = os.path.join(args.results, "e3")
+    os.makedirs(out, exist_ok=True)
+    grays, feats, refs, cps = _pairs_setup(args)
+    rows = []
+    for a in range(len(grays) - 1):
+        key = f"{a}-{a+1}"
+        (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+        m = final_match(d1, d2, args.ratio)
+        src, dst = k1.xy[m[:, 0]], k2.xy[m[:, 1]]
+        for name, refit, norm in E3_VARIANTS:
+            errs, inl = [], []
+            for s in range(10):
+                H, i, info = ransac_homography(src, dst, args.iters, args.tau, refit=refit, normalize=norm, seed=s)
+                errs.append(checkpoint_error(H, cps.get(key)))
+                inl.append(int(i.sum()))
+            rows.append({"pair": key, "variant": name, "cp_err_mean": round(float(np.mean(errs)), 2),
+                         "cp_err_std": round(float(np.std(errs)), 2), "inliers_mean": round(float(np.mean(inl)), 1)})
+            print(rows[-1], flush=True)
+        rows.append({"pair": key, "variant": "opencv_ref", "cp_err_mean": round(checkpoint_error(refs[a], cps.get(key)), 2),
+                     "cp_err_std": 0, "inliers_mean": ""})
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"ratio": args.ratio, "iters": args.iters, "tau": args.tau, "seeds": 10}, "rows": rows},
+              open(os.path.join(out, "stats.json"), "w"), indent=2)
+    names = [v[0] for v in E3_VARIANTS] + ["opencv_ref"]
+    pairs = sorted({r["pair"] for r in rows})
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    w = 0.16
+    for j, n in enumerate(names):
+        vals = [next(r for r in rows if r["pair"] == p and r["variant"] == n) for p in pairs]
+        ax.bar(np.arange(len(pairs)) + (j - 2) * w, [v["cp_err_mean"] for v in vals], w,
+               yerr=[v["cp_err_std"] for v in vals], label=n, capsize=2)
+    ax.set_xticks(range(len(pairs)))
+    ax.set_xticklabels(pairs)
+    ax.set_ylabel("check-point error (px)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e3.png"), dpi=130)
+
+
+def exp_e4(args):
+    """E4 RANSAC: 20 / 100 / 500 iterations x tau 1 / 3 / 10 px. 10 runs (seeds 0-9) each:
+    inliers (mean, std) and check-point error (mean, std). Refit on inliers, normalisation on."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    out = os.path.join(args.results, "e4")
+    os.makedirs(out, exist_ok=True)
+    grays, feats, refs, cps = _pairs_setup(args)
+    rows = []
+    for a in range(len(grays) - 1):
+        key = f"{a}-{a+1}"
+        (k1, d1), (k2, d2) = feats[a], feats[a + 1]
+        m = final_match(d1, d2, args.ratio)
+        src, dst = k1.xy[m[:, 0]], k2.xy[m[:, 1]]
+        for tau in (1.0, 3.0, 10.0):
+            for it in (20, 100, 500):
+                inl, err = [], []
+                for s in range(10):
+                    H, i, _ = ransac_homography(src, dst, it, tau, seed=s)
+                    inl.append(int(i.sum()))
+                    err.append(checkpoint_error(H, cps.get(key)))
+                rows.append({"pair": key, "tau": tau, "iters": it, "matches": len(m),
+                             "inliers_mean": round(float(np.mean(inl)), 1), "inliers_std": round(float(np.std(inl)), 1),
+                             "cp_err_mean": round(float(np.mean(err)), 2), "cp_err_std": round(float(np.std(err)), 2)})
+                print(rows[-1], flush=True)
+    _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
+    json.dump({"settings": {"ratio": args.ratio, "runs": 10, "refit": True, "normalize": True}, "rows": rows},
+              open(os.path.join(out, "stats.json"), "w"), indent=2)
+    fig, ax = plt.subplots(1, 2, figsize=(11, 3.6))
+    for tau, c in zip((1.0, 3.0, 10.0), ("#1f77b4", "#ff7f0e", "#2ca02c")):
+        for p, ls in zip(sorted({r["pair"] for r in rows}), ("-", "--", ":")):
+            sel = [r for r in rows if r["tau"] == tau and r["pair"] == p]
+            x = [r["iters"] for r in sel]
+            ax[0].errorbar(x, [r["inliers_mean"] for r in sel], [r["inliers_std"] for r in sel], color=c, ls=ls,
+                           marker="o", capsize=2, label=f"tau {tau:g}, pair {p}")
+            ax[1].errorbar(x, [r["cp_err_mean"] for r in sel], [r["cp_err_std"] for r in sel], color=c, ls=ls,
+                           marker="o", capsize=2)
+    for axi, t in zip(ax, ("inliers (mean ± std, 10 runs)", "check-point error px (mean ± std)")):
+        axi.set_xscale("log")
+        axi.set_xticks([20, 100, 500])
+        axi.set_xticklabels(["20", "100", "500"])
+        axi.set_xlabel("RANSAC iterations")
+        axi.set_title(t)
+    ax[1].set_yscale("log")
+    ax[0].legend(fontsize=6, ncol=3)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e4.png"), dpi=130)
+
+
+EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a, "e1b": exp_e1b,
+               "e2": exp_e2, "e3": exp_e3, "e4": exp_e4}
 
 
 def main():
@@ -304,6 +488,7 @@ def main():
     p.add_argument("--tau", type=float, default=3.0)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--test-frame", type=int, default=0, help="frame used for the downscaled/rotated copies")
+    p.add_argument("--checkpoints", default="data/checkpoints.json", help="hand-marked check points (E3, E4)")
     p.add_argument("--factors", default="", help="downscale factors for e1a, e.g. 1.5,2,3,4 (default: test_pairs.FACTORS)")
     args = p.parse_args()
     EXPERIMENTS[args.exp](args)
