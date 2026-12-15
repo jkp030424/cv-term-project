@@ -1,0 +1,23 @@
+{
+  "frames": "data/set1_every60",
+  "n_frames": 10,
+  "reference": 5,
+  "band_px": 50,
+  "size": [
+    1733,
+    6030
+  ],
+  "cut_fraction": 0.002,
+  "inliers_per_pair": [
+    790,
+    623,
+    656,
+    554,
+    640,
+    758,
+    729,
+    867,
+    848
+  ],
+  "ghosting_mean": 0.17
+}
