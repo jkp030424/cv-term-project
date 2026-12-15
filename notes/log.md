@@ -85,3 +85,6 @@
 - 강표 질문: 교수님은 Set 2가 이상할 거라 했는데 왜 잘 된 것처럼 보이나?
 - E9는 겹침 전체 블렌딩이라 18장이 평균처럼 섞여서 가방이 흐려져 사라짐 → 실패가 "안 보이게" 숨음
 - 최종 설정(band 50px)과 band 0으로 다시 만들면 실패가 드러남: band 0은 가방이 세로 조각으로 잘려 이어 붙고, band 50은 가방이 반투명 유령처럼 남음 (`python run.py --exp final --frames data/set2_frames --band 0 --results results/e9_band0`, `--band 50 --results results/e9_band50`)
+
+## 2026-12-16 — Set 2 최종 파노라마
+- 같은 최종 설정(band 50px, 가운데 기준)으로 Set 2 파노라마를 `results/final/`에도 저장: `python run.py --exp final --frames data/set2_frames` (E9 band 50 결과와 같은 이미지). 배경은 이어지고 가까운 가방이 반투명하게 깨짐 → 예상된 실패 예시로 제출

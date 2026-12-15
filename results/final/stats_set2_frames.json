@@ -1,0 +1,31 @@
+{
+  "frames": "data/set2_frames",
+  "n_frames": 18,
+  "reference": 9,
+  "band_px": 50,
+  "size": [
+    832,
+    1752
+  ],
+  "cut_fraction": 0.0,
+  "inliers_per_pair": [
+    179,
+    373,
+    201,
+    224,
+    373,
+    245,
+    260,
+    170,
+    199,
+    248,
+    258,
+    215,
+    290,
+    605,
+    531,
+    390,
+    463
+  ],
+  "ghosting_mean": 0.2
+}

@@ -12,6 +12,7 @@ detection → description → matching → RANSAC homography → chaining → wa
 | --- | --- |
 | `results/final/panorama_set1_every60.jpg` | **최종 파노라마**. Set 1, 60프레임 간격 10장, 가운데 기준, band 50px |
 | `results/final/panorama_set1_frames.jpg` | 같은 설정을 제출용 Set 1 프레임 4장에 적용 |
+| `results/final/panorama_set2_frames.jpg` | 같은 설정을 Set 2(옆으로 걸으며 촬영, 18장)에 적용. 배경은 이어지지만 가까운 가방이 반투명하게 깨짐 (예상된 실패, E9) |
 | `results/final/stats_*.json` | 크기, 잘림 비율, 쌍별 inlier 수, 고스트 |
 
 최종 설정은 실험으로 골랐다.
@@ -89,7 +90,7 @@ for n in 5 15 30 60; do python extract_frames.py data/videos/set1.mov --every $n
 | `--exp e7` | 프레임 간격 5 / 15 / 30 / 60 | (데이터 준비의 every 폴더 필요) | 약 5분 |
 | `--exp e8` | 기준 프레임 0–3 | | 약 25초 |
 | `--exp e9` | Set 2 (시차) | | 약 1분 |
-| `--exp final` | 최종 파노라마 | `--frames data/set1_every60`, `--band 50` | 10–30초 |
+| `--exp final` | 최종 파노라마 | `--frames data/set1_every60` 또는 `data/set2_frames`, `--band 50` | 10–60초 |
 
 공통 옵션: `--frames` (기본 `data/set1_frames`), `--ratio 0.75`, `--iters 1000`, `--tau 3`, `--seed 0`, `--results results`
 
