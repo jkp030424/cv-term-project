@@ -800,9 +800,34 @@ def exp_e9(args):
     json.dump({"rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
 
 
+def exp_final(args):
+    """Final panorama with the choices the experiments picked: SIFT + all E1b improvements, ratio 0.75
+    + mutual, RANSAC (tau 3, refit + normalisation), middle reference (E8), inverse warping +
+    bilinear (E5), band 50 px (E6). --frames picks the frame set (E7: every 60 frames worked best)."""
+    out = os.path.join(args.results, "final")
+    os.makedirs(out, exist_ok=True)
+    imgs = _load_color(args.frames)
+    feats = [final_features(cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_BGR2GRAY)) for im in imgs]
+    pair_H, infos = pair_homographies(feats, args.ratio, args.iters, args.tau)
+    ref = len(imgs) // 2
+    st = {}
+    mos, mm = build_panorama(imgs, pair_H, ref, args.band, stats=st)
+    ys, xs = np.nonzero(mm)                                   # crop the empty canvas around the mosaic
+    mos = mos[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    name = os.path.basename(os.path.normpath(args.frames))
+    path = os.path.join(out, f"panorama_{name}.jpg")
+    cv2.imwrite(path, np.clip(mos, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    info = {"frames": args.frames, "n_frames": len(imgs), "reference": ref, "band_px": args.band,
+            "size": [int(mos.shape[0]), int(mos.shape[1])], "cut_fraction": st["cut_fraction"],
+            "inliers_per_pair": [int(i["inliers"]) for i in infos],
+            "ghosting_mean": round(float(np.mean(st["ghosting"])), 2) if st["ghosting"] else None}
+    json.dump(info, open(os.path.join(out, f"stats_{name}.json"), "w"), indent=2)
+    print(path, info)
+
+
 EXPERIMENTS = {"features": exp_features, "homography": exp_homography, "e1a": exp_e1a, "e1b": exp_e1b,
                "e2": exp_e2, "e3": exp_e3, "e4": exp_e4, "e5": exp_e5, "e6": exp_e6, "e7": exp_e7,
-               "e8": exp_e8, "e9": exp_e9}
+               "e8": exp_e8, "e9": exp_e9, "final": exp_final}
 
 
 def main():
@@ -819,6 +844,7 @@ def main():
     p.add_argument("--checkpoints", default="data/checkpoints.json", help="hand-marked check points (E3, E4)")
     p.add_argument("--taus", default="1,3,10", help="E4 inlier thresholds in px")
     p.add_argument("--iters-list", default="20,100,500", help="E4 RANSAC iteration counts")
+    p.add_argument("--band", type=float, default=50, help="final panorama: blending band width in px")
     p.add_argument("--factors", default="", help="downscale factors for e1a, e.g. 1.5,2,3,4 (default: test_pairs.FACTORS)")
     args = p.parse_args()
     EXPERIMENTS[args.exp](args)
