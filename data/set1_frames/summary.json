@@ -1,0 +1,56 @@
+{
+  "video": "/mnt/user-data/uploads/IMG_0612.mov",
+  "set": 1,
+  "fps": 30.0,
+  "frames": 583,
+  "resolution": [
+    3840,
+    2160
+  ],
+  "hfov_deg_assumed": 70.0,
+  "sweep_deg_estimate": 80.3,
+  "pan_speed_deg_per_s": {
+    "median": 4.27,
+    "p90": 5.01,
+    "max": 5.48
+  },
+  "sharpness_median": 4851.6,
+  "sharp_frames": 583,
+  "selection": {
+    "mode": "overlap 0.6",
+    "chosen_src_frames": [
+      6,
+      228,
+      408,
+      582
+    ]
+  },
+  "long_side": 1280,
+  "saved": [
+    {
+      "file": "frame_000.jpg",
+      "src_frame": 6,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "frame_001.jpg",
+      "src_frame": 228,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "frame_002.jpg",
+      "src_frame": 408,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "frame_003.jpg",
+      "src_frame": 582,
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "warnings": []
+}

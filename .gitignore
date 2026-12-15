@@ -1,0 +1,9 @@
+archive/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+
+# Python
+.ipynb_checkpoints/
+notes/*.pdf

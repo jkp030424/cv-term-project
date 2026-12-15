@@ -1,0 +1,22 @@
+{
+  "harris": {
+    "keypoints_frame0": 1679,
+    "keypoints_frame1": 2000,
+    "seconds_per_frame": 0.21,
+    "matches_ratio_0.75": 61,
+    "cv2_ransac_inliers_crosscheck": 20
+  },
+  "sift": {
+    "keypoints_frame0": 2963,
+    "keypoints_frame1": 3289,
+    "seconds_per_frame": 0.58,
+    "matches_ratio_0.75": 122,
+    "cv2_ransac_inliers_crosscheck": 22,
+    "keypoints_per_octave_frame0": [
+      2235,
+      555,
+      136,
+      37
+    ]
+  }
+}
