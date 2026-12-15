@@ -80,3 +80,8 @@
 ## 2026-12-16 — τ 3 유지 확인
 - E4에서 τ 10이 체크포인트 오차 17.3px(τ 3: 17.8px), 흔들림 0.9(1.4)로 조금 나았음. 단 차이 0.5px는 실행마다의 흔들림보다 작고, 기준 H로 10px 이상 어긋난 inlier는 10 → 27개로 늘어남
 - 최종 파노라마를 τ 10으로도 만들어 비교 (`python run.py --exp final --frames data/set1_every60 --tau 10 --results results/final_tau10`, 4장도 같은 방식): 고스트 0.17 vs 0.16 (4장 0.31 vs 0.30) → 차이 없음. τ 3 유지 (통계만 `results/final_tau10/`에 저장)
+
+## 2026-12-16 — Set 2를 band 0 / 50px로도 블렌딩
+- 강표 질문: 교수님은 Set 2가 이상할 거라 했는데 왜 잘 된 것처럼 보이나?
+- E9는 겹침 전체 블렌딩이라 18장이 평균처럼 섞여서 가방이 흐려져 사라짐 → 실패가 "안 보이게" 숨음
+- 최종 설정(band 50px)과 band 0으로 다시 만들면 실패가 드러남: band 0은 가방이 세로 조각으로 잘려 이어 붙고, band 50은 가방이 반투명 유령처럼 남음 (`python run.py --exp final --frames data/set2_frames --band 0 --results results/e9_band0`, `--band 50 --results results/e9_band50`)
