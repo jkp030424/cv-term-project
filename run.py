@@ -3,6 +3,7 @@
     python run.py --exp features     # steps 1-3 on frames 0-1 of Set 1: key-points, matches, timing
     python run.py --exp homography   # step 4 on every adjacent pair: RANSAC inliers (cv2 only as a cross-check)
     python run.py --exp e1a          # E1a: Harris vs SIFT on adjacent pairs and on 1.5x/2x/3x downscaled copies
+    python run.py --exp e1a --factors 1.5,2,3,4 --results results/e1a_extra   # extra: also 4x
 
 Results go to results/<exp>/ (figures as PNG, numbers as JSON).
 """
@@ -134,7 +135,8 @@ def exp_e1a(args):
     # 1) downscaled copies of one frame
     g = grays[args.test_frame]
     base = {d: features(g, d) for d in dets}
-    for f in FACTORS:
+    factors = [float(x) for x in args.factors.split(",")] if args.factors else list(FACTORS)
+    for f in factors:
         small, T = downscaled_copy(g, f)
         for d in dets:
             ka, da = base[d]
@@ -207,6 +209,7 @@ def main():
     p.add_argument("--tau", type=float, default=3.0)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--test-frame", type=int, default=0, help="frame used for the downscaled/rotated copies")
+    p.add_argument("--factors", default="", help="downscale factors for e1a, e.g. 1.5,2,3,4 (default: test_pairs.FACTORS)")
     args = p.parse_args()
     EXPERIMENTS[args.exp](args)
 
