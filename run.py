@@ -583,19 +583,59 @@ def exp_e5(args):
                              "holes_pct": round(100 * holes / max(fp.sum(), 1), 2), "seconds": round(dt, 2)})
                 print(rows[-1], flush=True)
                 if i == 0:                     # most stretched frame: keep a crop for the figure
-                    ys, xs = np.nonzero(fp)
-                    cy, cx = int(np.median(ys)), int(np.percentile(xs, 35 if xs.mean() < shape[1] / 2 else 65))
-                    c = w[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100].copy()
-                    c[~mk[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100] & fp[max(cy - 60, 0):cy + 60, max(cx - 100, 0):cx + 100]] = (255, 0, 255)
-                    c = cv2.resize(np.clip(c, 0, 255).astype(np.uint8), None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST)
-                    cv2.putText(c, f"{direction}/{interp}", (8, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+                    if direction == "forward" and interp == "nearest":
+                        cy, cx = _textured_spot(imgs[i], H, shape, fp)
+                    y0, y1, x0, x1 = max(cy - 120, 0), cy + 120, max(cx - 200, 0), cx + 200
+                    c = w[y0:y1, x0:x1].copy()
+                    c[~mk[y0:y1, x0:x1] & fp[y0:y1, x0:x1]] = (255, 0, 255)
+                    c = cv2.resize(np.clip(c, 0, 255).astype(np.uint8), None, fx=1.5, fy=1.5, interpolation=cv2.INTER_NEAREST)
+                    cv2.putText(c, f"{direction}/{interp}", (8, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5, cv2.LINE_AA)
+                    cv2.putText(c, f"{direction}/{interp}", (8, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2, cv2.LINE_AA)
                     crops.append(c)
     _write_table(os.path.join(out, "table.csv"), list(rows[0]), rows)
     json.dump({"settings": {"ref": ref, "canvas": list(shape)}, "rows": rows}, open(os.path.join(out, "stats.json"), "w"), indent=2)
     h = min(c.shape[0] for c in crops)
     w_ = min(c.shape[1] for c in crops)
     crops = [c[:h, :w_] for c in crops]
-    cv2.imwrite(os.path.join(out, "e5_crops.jpg"), np.vstack([np.hstack(crops[:2]), np.hstack(crops[2:])]))
+    gap = 255 * np.ones((h, 6, 3), np.uint8)
+    cv2.imwrite(os.path.join(out, "e5_crops.jpg"), np.vstack([np.hstack([crops[0], gap, crops[1]]),
+                                                             255 * np.ones((6, 2 * w_ + 6, 3), np.uint8),
+                                                             np.hstack([crops[2], gap, crops[3]])]))
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(6, 3.4))
+    methods = [("forward", "nearest"), ("forward", "bilinear"), ("inverse", "nearest"), ("inverse", "bilinear")]
+    frames = sorted({r["frame"] for r in rows if r["frame"] != ref})
+    for j, (d, it) in enumerate(methods):
+        vals = [next(r["holes_pct"] for r in rows if r["frame"] == f and r["warp"] == d and r["interp"] == it) for f in frames]
+        ax.bar(np.arange(len(frames)) + (j - 1.5) * 0.2, vals, 0.2, label=f"{d}/{it}")
+    stretch = {0: 5.5, 1: 1.9, 3: 1.8}
+    ax.set_xticks(range(len(frames)))
+    ax.set_xticklabels([f"frame {f}" + (f" (x{stretch[f]})" if f in stretch else "") for f in frames])
+    ax.set_ylabel("holes (% of footprint)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "e5.png"), dpi=130)
+
+
+def _textured_spot(img, H, shape, fp, win=(240, 400)):
+    """Centre of the most textured window (by gradient energy of the inverse-warped frame) that lies
+    fully inside the frame's footprint and on its far, most stretched side, so the crop shows
+    structure (not flat sky) where the holes are."""
+    w, mk = warp_inverse(img, H, shape, "bilinear")
+    g = cv2.cvtColor(np.clip(w, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    e = np.abs(cv2.Sobel(g, cv2.CV_32F, 1, 0)) + np.abs(cv2.Sobel(g, cv2.CV_32F, 0, 1))
+    k = (win[1] // 4 * 2 + 1, win[0] // 4 * 2 + 1)
+    energy = cv2.boxFilter(e, -1, (win[1], win[0]))
+    inside = cv2.erode(fp.astype(np.uint8), np.ones((win[0] + 1, win[1] + 1), np.uint8)) > 0
+    energy[~inside] = -1
+    ys, xs = np.nonzero(fp)                 # stay on the far (most stretched) side, like the hole count
+    far = np.percentile(xs, 40) if xs.mean() < shape[1] / 2 else np.percentile(xs, 60)
+    cols = np.arange(shape[1])
+    energy[:, cols > far if xs.mean() < shape[1] / 2 else cols < far] = -1
+    cy, cx = np.unravel_index(np.argmax(energy), energy.shape)
+    return int(cy), int(cx)
 
 
 E6_BANDS = [0, 10, 50, 200, None]
