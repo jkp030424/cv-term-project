@@ -190,3 +190,22 @@ if "e7" in which:
         p = project(H / H[2, 2], cp[:, :2])
         proj.append((f"every {N}: {len(Hs)} links ({np.hypot(*(p - cp[:, 2:]).T).mean():.1f} px)", p, c))
     save("e7_checkpoints.jpg", draw_cps(cols[a + 1], cp[:, 2:], proj), 1600)
+
+# ---------------------------------------------------------------- E9 (Set 2: same spot in the three blendings)
+# needs: results/e9/pano_set2.jpg + set2_ghost_crop.jpg (run.py --exp e9) and the band 0 / 50 finals
+#   python run.py --exp final --frames data/set2_frames --band 0  --results results/e9_band0
+#   python run.py --exp final --frames data/set2_frames --band 50 --results results/e9_band50
+if "e9" in which:
+    whole = cv2.imread("results/e9/pano_set2.jpg")
+    crop = cv2.imread("results/e9/set2_ghost_crop.jpg")
+    _, _, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(whole, crop, cv2.TM_CCOEFF_NORMED))
+    h, w = crop.shape[:2]
+    tiles = []
+    for name, p in (("whole overlap", "results/e9/pano_set2.jpg"),
+                    ("band 50px (final)", "results/e9_band50/final/panorama_set2_frames.jpg"),
+                    ("band 0 (hard seam)", "results/e9_band0/final/panorama_set2_frames.jpg")):
+        im = cv2.imread(p)   # cropped finals are shifted by 1-2 px: find the spot by its background strip
+        _, _, _, (xx, yy) = cv2.minMaxLoc(cv2.matchTemplate(im, whole[y:y + 60, x:x + w], cv2.TM_CCOEFF_NORMED))
+        tiles.append(label(im[yy:yy + h, xx:xx + w], name, 1.0))
+    gap = np.full((h, 8, 3), 255, np.uint8)
+    save("e9_set2_blend_crops.jpg", np.hstack([tiles[0], gap, tiles[1], gap, tiles[2]]), 1858)
