@@ -61,7 +61,7 @@ def gray(img):
 cols = [load(p) for p in frame_paths("data/set1_frames")]
 grays = [gray(c) for c in cols]
 cps = {k: np.array(v, np.float64) for k, v in json.load(open("data/checkpoints.json")).items()}
-which = sys.argv[1:] or ["e1a", "e1b", "e2", "e3", "e4", "e7"]
+which = sys.argv[1:] or ["e1a", "e1b", "e2", "e3", "e4", "e7", "capture"]
 
 # ---------------------------------------------------------------- E1a
 if "e1a" in which:
@@ -209,3 +209,44 @@ if "e9" in which:
         tiles.append(label(im[yy:yy + h, xx:xx + w], name, 1.0))
     gap = np.full((h, 8, 3), 255, np.uint8)
     save("e9_set2_blend_crops.jpg", np.hstack([tiles[0], gap, tiles[1], gap, tiles[2]]), 1858)
+
+# ---------------------------------------------------------------- capture frames (Fig. 1)
+# Set 1: 4 frames as 2 x 2, Set 2: frames 0/3/6/9/12/15 as 2 x 3, so each frame is large enough to read.
+if "capture" in which:
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
+    small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+    GAP, W = 12, 2560
+
+    def grid(imgs, names, ncol):
+        cw = (W - GAP * (ncol - 1)) // ncol
+        tiles = []
+        for img, name in zip(imgs, names):
+            t = cv2.resize(img, (cw, round(img.shape[0] * cw / img.shape[1])), interpolation=cv2.INTER_AREA)
+            p = Image.fromarray(cv2.cvtColor(t, cv2.COLOR_BGR2RGB))
+            ImageDraw.Draw(p).text((14, 8), name, font=small, fill="white", stroke_width=4, stroke_fill="black")
+            tiles.append(cv2.cvtColor(np.array(p), cv2.COLOR_RGB2BGR))
+        rows = []
+        for i in range(0, len(tiles), ncol):
+            r = tiles[i:i + ncol]
+            parts = []
+            for j, t in enumerate(r):
+                parts.append(t)
+                if j < len(r) - 1:
+                    parts.append(np.full((t.shape[0], GAP, 3), 255, np.uint8))
+            rows.append(np.hstack(parts))
+        return stack(rows, GAP)
+
+    def header(text):
+        p = Image.new("RGB", (W, 72), "white")
+        ImageDraw.Draw(p).text((4, 10), text, font=font, fill="black")
+        return cv2.cvtColor(np.array(p), cv2.COLOR_RGB2BGR)
+
+    s2 = [load(p) for p in frame_paths("data/set2_frames")]
+    pick = [0, 3, 6, 9, 12, 15]
+    img = stack([header("Set 1 (rotation, 4 frames)"),
+                 grid(cols, [str(i) for i in range(len(cols))], 2),
+                 np.full((20, W, 3), 255, np.uint8),
+                 header(f"Set 2 (walking sideways, frames {'/'.join(map(str, pick))} of {len(s2)})"),
+                 grid([s2[i] for i in pick], [str(i) for i in pick], 3)], gap=6)
+    save("capture_frames.jpg", img, long_side=2560)
