@@ -111,4 +111,4 @@ iPhone 18 Pro, 메인(1×) 렌즈, 3840×2160, 30fps, HDR 비디오 OFF, 안정�
 
 ## AI 사용
 
-코드 초안은 전부 Claude(claude.ai)로 작성했다. 예측과 분석은 직접 썼고, AI 출력에서 찾은 오류와 수정 내용은 `notes/ai_log.md`에 날짜별로 기록했다.
+코드 초안은 전부 Claude(claude.ai)로 작성했다. 예측과 분석은 직접 썼고, AI 출력에서 찾은 오류와 수정 내용은 `notes/ai_log.md`에 날짜별로 기록했다. 실험별 예측·분석 원문(결과 보기 전 예측, 이후 분석과 수정, 시각 포함)은 `notes/predictions_analysis.md`에 그대로 남겼다.
